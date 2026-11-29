@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/app_services.dart';
 import '../../core/emby/models/emby_item.dart';
 import '../../data/discovery_feed.dart';
+import '../../data/scraper/visibility_prefetch.dart';
 import '../../data/seerr_api.dart';
 import '../../l10n/l10n.dart';
 import '../focus/focus_zone.dart';
@@ -126,6 +127,26 @@ class _DiscoverPageState extends State<DiscoverPage> {
       setState(() => _owned
         ..clear()
         ..addAll(owned));
+      // Cards are already TMDB metadata and need no scraping. Library hits are
+      // normally matched by tmdb id (so needsScrape is false); this hook covers
+      // the defensive case of a hit that still lacks local artwork.
+      final scraper = s.scraper;
+      if (scraper != null) {
+        final ownedItems = owned.values.toList();
+        prefetchVisibleItems(
+          ownedItems,
+          scraper: scraper,
+          isActive: () => mounted,
+          onApplied: (before, after) {
+            for (final entry in _owned.entries) {
+              if (entry.value.id == after.id) {
+                if (mounted) setState(() => _owned[entry.key] = after);
+                return;
+              }
+            }
+          },
+        );
+      }
     } catch (e) {
       debugPrint('[discovery] library match failed: $e');
     } finally {
