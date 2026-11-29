@@ -7,6 +7,7 @@ import '../../core/emby/models/emby_item.dart';
 import '../../data/catalog_api.dart' show CatalogApi;
 import '../../data/catalog_api.dart' as catalog show LibraryView;
 import '../../data/collection_index.dart';
+import '../../data/scraper/visibility_prefetch.dart';
 import '../../l10n/l10n.dart';
 import '../core/artwork.dart';
 import '../focus/focus_zone.dart';
@@ -388,6 +389,7 @@ class _LibraryPageState extends State<LibraryPage> {
         _fetched += page.items.length;
         _total = page.total;
       });
+      _scrapePage(filtered, generation);
     } catch (e) {
       debugPrint('[library] $e');
     } finally {
@@ -437,11 +439,30 @@ class _LibraryPageState extends State<LibraryPage> {
         _items.addAll(items);
         _total = items.length;
       });
+      _scrapePage(items, generation);
     } catch (e) {
       debugPrint('[library] grouped: $e');
     } finally {
       _loading = false;
     }
+  }
+
+  /// Locally enrich just-loaded items in the background. Uses the same
+  /// visibility scrape as the home rows; a reload/filter change abandons stale
+  /// results via the generation guard, and item replacement is by id because
+  /// copyWith returns a new object.
+  void _scrapePage(List<EmbyItem> added, int generation) {
+    final services = AppServicesScope.read(context);
+    prefetchVisibleItems(
+      added,
+      scraper: services.scraper,
+      isActive: () => mounted && generation == _generation,
+      onApplied: (before, after) {
+        final idx = _items.indexWhere((e) => e.id == after.id);
+        if (idx < 0) return;
+        if (mounted) setState(() => _items[idx] = after);
+      },
+    );
   }
 
   Future<List<EmbyItem>> _withTmdbCollections(List<EmbyItem> grouped) async {

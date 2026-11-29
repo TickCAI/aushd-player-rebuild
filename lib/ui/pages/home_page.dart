@@ -8,6 +8,7 @@ import '../../data/catalog_api.dart';
 import '../../data/discovery_feed.dart';
 import '../../data/recommendations.dart';
 import '../../data/seerr_api.dart';
+import '../../data/scraper/visibility_prefetch.dart';
 import '../../data/smart_list.dart';
 import '../../data/taste_profile.dart';
 import '../../data/title_tags.dart';
@@ -581,34 +582,22 @@ class _HomePageState extends State<HomePage> {
   /// refreshes the FutureBuilder via a completed future. Low-confidence or
   /// errored scrapes leave the row untouched (no wrong posters).
   void _scrapeRow(_Row row, AppServices services, MixedItems items) {
-    final scraper = services.scraper;
-    if (scraper == null) return;
-    final targets = <EmbyItem>[
-      for (final data in items)
-        if (data is EmbyItem &&
-            data.tmdbId == null &&
-            (data.primaryImageTag == null || data.primaryImageTag!.isEmpty) &&
-            data.localizedPosterPath == null)
-          data,
-    ];
-    if (targets.isEmpty) return;
-    unawaited(() async {
-      await scraper.ready;
-      for (final item in targets) {
-        if (!mounted) return;
-        final result = await scraper.scrape(item);
-        if (!result.applied || !mounted) continue;
+    prefetchVisibleItems(
+      [for (final data in items) if (data is EmbyItem) data],
+      scraper: services.scraper,
+      isActive: () => mounted,
+      onApplied: (before, after) {
         final current = _resolved[row];
-        if (current == null) continue;
-        final idx = current.indexOf(item);
-        if (idx < 0) continue;
+        if (current == null) return;
+        final idx = current.indexOf(before);
+        if (idx < 0) return;
         final updated = <Object>[...current];
-        updated[idx] = result.item;
+        updated[idx] = after;
         _resolved[row] = updated;
         _data[row] = Future.value(updated);
         if (mounted) setState(() {});
-      }
-    }());
+      },
+    );
   }
 
   static HeroInfo? _infoFor(Object data, L10n l10n, AppServices services) {
