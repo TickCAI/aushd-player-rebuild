@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_services.dart';
@@ -38,6 +40,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
 
   // Search / filter state.
   final _searchController = TextEditingController();
+  final _searchField = FocusNode(debugLabel: 'discover-search');
+  Timer? _searchDebounce;
   String _query = '';
   DiscoveryFilters _filters = const DiscoveryFilters();
 
@@ -83,7 +87,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
   void dispose() {
     _grid.removeListener(_onScroll);
     _grid.dispose();
+    _searchDebounce?.cancel();
     _searchController.dispose();
+    _searchField.dispose();
     super.dispose();
   }
 
@@ -173,8 +179,17 @@ class _DiscoverPageState extends State<DiscoverPage> {
   }
 
   void _onSearchChanged(String text) {
-    _query = text;
-    _resetFeed();
+    // Debounce search submission. Rebuilding the feed on every keystroke
+    // interrupts Chinese IME composition (the candidate string is discarded
+    // before it can be committed), so wait until typing settles.
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (!mounted) return;
+      final q = text.trim();
+      if (q == _query) return;
+      setState(() => _query = q);
+      _resetFeed();
+    });
   }
 
   /// Open the detailed filter panel. Replaces the old four cycle-chips with a
@@ -281,20 +296,31 @@ class _DiscoverPageState extends State<DiscoverPage> {
       Padding(
         padding: const EdgeInsets.only(left: contentLeft, right: 120, bottom: 10),
         child: Row(children: [
-          SizedBox(
-            width: 360,
-            child: TextField(
-              controller: _searchController,
-              onChanged: _onSearchChanged,
-              style: Zt.body,
-              decoration: InputDecoration(
-                hintText: l10n.discoverySearchHint,
-                hintStyle: Zt.body.copyWith(color: Zc.textFaint),
-                prefixIcon: const Icon(Icons.search_rounded, color: Zc.textMuted),
-                filled: true,
-                fillColor: Zc.surface,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
+          // Dedicated FocusZone + stable focus node make this field reachable
+          // by D-pad and recognizable to the global text-field guards, so a
+          // desktop IME (Chinese Pinyin, etc.) can attach and compose properly.
+          FocusZone(
+            debugLabel: 'discover-search',
+            child: SizedBox(
+              width: 360,
+              child: TextField(
+                controller: _searchController,
+                focusNode: _searchField,
+                autofocus: true,
+                onChanged: _onSearchChanged,
+                autocorrect: false,
+                enableSuggestions: false,
+                style: Zt.body,
+                cursorColor: Zc.accent,
+                decoration: InputDecoration(
+                  hintText: l10n.discoverySearchHint,
+                  hintStyle: Zt.body.copyWith(color: Zc.textFaint),
+                  prefixIcon: const Icon(Icons.search_rounded, color: Zc.textMuted),
+                  filled: true,
+                  fillColor: Zc.surface,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
+                ),
               ),
             ),
           ),
