@@ -8,9 +8,9 @@ import 'package:window_manager/window_manager.dart';
 import 'app/app_services.dart';
 import 'core/host.dart';
 import 'core/log/app_log.dart';
+import 'core/lifecycle/exit_cleanup.dart';
 import 'core/log/perf_bench.dart';
 import 'playback/display_guard.dart';
-import 'playback/kept_display.dart';
 import 'playback/media3/media3_smoke.dart';
 import 'playback/mpv/mpv_backend.dart';
 import 'playback/player_settings.dart';
@@ -129,10 +129,10 @@ class _ZerkAppState extends State<ZerkApp> {
         if (mounted) AppServicesScope.read(context).checkHub();
       },
       onExitRequested: () async {
-        debugPrint('[app] exit requested');
-        await KeptDisplay.restore();
-        await RenderGuard.finishClean();
-        await AppLog.flush();
+        debugPrint('[app] exit requested (engine)');
+        // Bounded cleanup: a stuck platform channel must never stop us from
+        // answering the engine's exit request, otherwise the app hangs.
+        await performExitCleanup();
         return AppExitResponse.exit;
       },
     );

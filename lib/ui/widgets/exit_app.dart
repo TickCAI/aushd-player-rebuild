@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/host.dart';
+import '../../core/lifecycle/exit_cleanup.dart';
 import '../../l10n/l10n.dart';
 import '../focus/focus_zone.dart';
 import '../theme/tokens.dart';
@@ -27,7 +28,14 @@ Future<void> exitApp() async {
   if (Host.isAndroid) {
     await SystemNavigator.pop();
   } else {
-    await ServicesBinding.instance.exitApplication(AppExitType.cancelable);
+    // Clean up while the engine is still fully alive and its platform channels
+    // work. The old cancelable exit asked the engine to exit first, then ran
+    // this same cleanup from onExitRequested — where those channels no longer
+    // respond, so the app froze waiting for its own exit response.
+    await performExitCleanup();
+    // Required exits immediately instead of re-querying onExitRequested, so
+    // there is no second (bounded) cleanup pass and no handshake to hang on.
+    await ServicesBinding.instance.exitApplication(AppExitType.required);
   }
 }
 
